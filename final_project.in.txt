@@ -1,9 +1,10 @@
+# This code needs about 10 hours run at silvaco tcad so you can resize the steps to be smaller
 # nMOS at 300 K
 # S0 is the original device. S1 to S5 get smaller. U1 to U5 lower the supply on S5.
 # Lengths are in um. The mesh width is included in current and capacitance.
 # Each step multiplies L, W, oxide thickness and junction depth by (0.18/1.44)^(1/5).
 # The substrate doping increases by the inverse of that factor.
-
+# 
 # ==================================================================
 # STAGE 1    Baseline device at 3.3 V
 # ==================================================================
