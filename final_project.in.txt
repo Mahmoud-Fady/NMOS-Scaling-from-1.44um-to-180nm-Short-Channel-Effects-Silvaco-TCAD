@@ -1,6 +1,4 @@
-# Team 3 | nMOS at 300 K
-
-# ------------------------------------------------------------------
+# nMOS at 300 K
 # S0 is the original device. S1 to S5 get smaller. U1 to U5 lower the supply on S5.
 # Lengths are in um. The mesh width is included in current and capacitance.
 # Each step multiplies L, W, oxide thickness and junction depth by (0.18/1.44)^(1/5).
