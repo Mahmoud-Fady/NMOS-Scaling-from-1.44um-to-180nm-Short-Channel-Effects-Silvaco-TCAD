@@ -1,0 +1,2235 @@
+# Team 3 | nMOS at 300 K
+
+# ------------------------------------------------------------------
+# S0 is the original device. S1 to S5 get smaller. U1 to U5 lower the supply on S5.
+# Lengths are in um. The mesh width is included in current and capacitance.
+# Each step multiplies L, W, oxide thickness and junction depth by (0.18/1.44)^(1/5).
+# The substrate doping increases by the inverse of that factor.
+
+# ==================================================================
+# STAGE 1    Baseline device at 3.3 V
+# ==================================================================
+
+# ------------------------------------------------------------------
+# S0   L=1.44 um   W=7.2 um   tox=24 nm   rj=240 nm
+# Mid-channel x=0.93 um. Horizontal band cut y=0.0002 um.
+
+go atlas
+
+mesh space.mult=1.0 width=7.2
+
+x.mesh loc=0 spac=0.02
+x.mesh loc=0.15 spac=0.01
+x.mesh loc=0.2 spac=0.0025
+x.mesh loc=0.21 spac=0.0025
+x.mesh loc=0.93 spac=0.048
+x.mesh loc=1.65 spac=0.0025
+x.mesh loc=1.66 spac=0.0025
+x.mesh loc=1.71 spac=0.01
+x.mesh loc=1.86 spac=0.02
+
+y.mesh loc=-0.224 spac=0.05
+y.mesh loc=-0.024 spac=0.004
+y.mesh loc=-0.012 spac=0.003
+y.mesh loc=0 spac=0.001
+y.mesh loc=0.0002 spac=0.0004
+y.mesh loc=0.024 spac=0.004
+y.mesh loc=0.24 spac=0.016
+y.mesh loc=0.48 spac=0.06
+y.mesh loc=1 spac=0.1
+
+region number=1 material=Silicon y.min=0 y.max=1
+region number=2 material=SiO2 y.min=-0.224 y.max=0
+
+electrode name=gate x.min=0.21 x.max=1.65 y.min=-0.224 y.max=-0.024
+electrode name=source x.min=0 x.max=0.15 y.min=0 y.max=0
+electrode name=drain x.min=1.71 x.max=1.86 y.min=0 y.max=0
+electrode name=substrate bottom
+
+doping uniform p.type conc=4.000000000e+16 region=1
+doping uniform n.type conc=1e20 x.min=0 x.max=0.2 y.min=0 y.max=0.24
+doping uniform n.type conc=1e20 x.min=1.66 x.max=1.86 y.min=0 y.max=0.24
+
+material material=Silicon eg300=1.14 permittivity=11.7 affinity=4.17 nc300=2.8e19 nv300=1.04e19
+material material=SiO2 permittivity=3.9
+interface qf=3e10
+contact name=gate workfunction=4.35
+
+models cvt srh fermi temperature=300 print
+method newton trap maxtrap=10 itlimit=40
+
+output e.field ex.field ey.field flowlines e.mobility h.mobility \
+       con.band val.band band.param qfn qfp e.velocity
+
+probe name=n_surf n.conc x=0.93 y=0.0002
+probe name=p_surf p.conc x=0.93 y=0.0002
+probe name=psi_s potential x=0.93 y=0.0002
+probe name=psi_b potential x=0.93 y=0.95
+
+# Check both field directions from VG=0 to VDD. Ignore the negative test voltages.
+probe name=oymax max field dir=90 x.min=0.21 x.max=1.65 y.min=-0.023976 y.max=-0.000024
+probe name=oymin min field dir=90 x.min=0.21 x.max=1.65 y.min=-0.023976 y.max=-0.000024
+probe name=sxmax max field dir=0 x.min=0.2 x.max=1.66 y.min=0 y.max=0.024
+probe name=sxmin min field dir=0 x.min=0.2 x.max=1.66 y.min=0 y.max=0.024
+
+# In TonyPlot, cut vertically at x=0.93 in S0_acc, S0_fb, S0_dep and S0_inv.
+
+solve init
+save outf=S0_eq.str
+
+# Compare the low and high drain off-state structures along the horizontal cut above.
+
+# VFB at ps=NA, VDEP at ns=ps, strong inversion at ns=NA.
+# Hand checks: ni=4.5344e9 cm^-3, phiF=0.41344 V, phi_ms=-0.81625 V.
+# VFB=-0.84965 V, intrinsic surface near 0.07875 V, VTH=0.70550 V.
+solve name=gate vstep=-0.1 vfinal=-1.5
+
+log outf=S0_es.log
+solve vgate=-1.5
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+
+extract init infile="S0_es.log"
+extract name="S0_ns"        curve(v."gate",probe."n_surf") outfile="S0_ns.dat"
+extract name="S0_ps"        curve(v."gate",probe."p_surf") outfile="S0_ps.dat"
+extract name="S0_bend"      curve(v."gate",probe."psi_s"-probe."psi_b") outfile="S0_bend.dat"
+extract name="VFB"          x.val from curve(v."gate",log10(probe."p_surf")) where y.val=16.6020599913
+extract name="VDEP"         x.val from curve(v."gate",log10(probe."n_surf"/probe."p_surf")) where y.val=0.0
+extract name="VTH_surface"  x.val from curve(v."gate",log10(probe."n_surf")) where y.val=16.6020599913
+extract name="VFB_error_V"  $"VFB"+0.84965165
+extract name="VTH_error_V"  $"VTH_surface"-0.70549834
+
+# Use a bias inside depletion, halfway between flat band and intrinsic surface.
+extract name="dep_bias"  0.5*($"VFB"+$"VDEP")
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-1.5
+save outf=S0_acc.str
+solve name=gate vstep=0.025 vfinal=$"VFB"
+solve vgate=$"VFB"
+save outf=S0_fb.str
+solve name=gate vstep=0.025 vfinal=$"dep_bias"
+solve vgate=$"dep_bias"
+save outf=S0_dep.str
+solve name=gate vstep=0.05 vfinal=3.3
+save outf=S0_inv.str
+
+# Accumulation Cgg approaches Cox. The series depletion capacitance lowers Cmin.
+extract name="S0_Cox_theory_F"   1.491753563e-14
+extract name="S0_Cmin_theory_F"  4.560758047e-15
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Compare the 1 MHz and quasi-static gate capacitances.
+log outf=S0_hf.log
+solve name=gate vgate=-3.2 vstep=0.025 vfinal=3.3 ac freq=1e6
+log off
+
+extract init infile="S0_hf.log"
+extract name="S0_hf"            curve(v."gate",abs(c."gate""gate")) outfile="S0_hf.dat"
+extract name="S0_hf_Cox_acc_F"  y.val from curve(v."gate",abs(c."gate""gate")) where x.val=-3
+extract name="S0_hf_Cmin_F"     min(abs(c."gate""gate"))
+extract name="S0_hf_Cinv_F"     y.val from curve(v."gate",abs(c."gate""gate")) where x.val=3.3
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Exclude the first QSCV point because charge differentiation needs a prior solution.
+log outf=S0_qs.log
+solve name=gate vgate=-3.2 vstep=0.01 vfinal=3.3 qscv
+log off
+
+extract init infile="S0_qs.log"
+extract name="S0_qs"            curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3) outfile="S0_qs.dat"
+extract name="S0_qs_Cox_acc_F"  y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=-3
+extract name="S0_qs_Cmin_F"     min(curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3))
+extract name="S0_qs_Cinv_F"     y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=3.3
+
+solve init
+solve vdrain=0.05
+save outf=S0_lo_off.str
+
+# Sweep the gate at VD=0.05 V to find the linear threshold.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S0_lo.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S0_lo_on.str
+
+extract init infile="S0_lo.log"
+extract name="S0_lo"  curve(v."gate",abs(i."drain")) outfile="S0_lo.dat"
+
+# Fixed 100 nA*(W/L) threshold. Average swing from 50 pA to 5 nA.
+extract name="S0_lo_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+# Strong inversion mobility uses Cox per area times W/L times 0.05 V.
+extract name="S0_lo_start"  $"S0_lo_vt"+0.25
+extract name="S0_lo_mu"     curve(v."gate",abs(i."drain")/(3.597013799e-8*(v."gate"-$"S0_lo_vt"-0.025)),x.min=$"S0_lo_start" x.max=3.3) outfile="S0_lo_mu.dat"
+
+extract name="S0_lo_v1"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S0_lo_v2"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S0_lo_ss"      500.0*($"S0_lo_v2"-$"S0_lo_v1")
+extract name="S0_lo_ioff"    y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S0_lo_gm"      deriv(v."gate",abs(i."drain")) outfile="S0_lo_gm.dat"
+extract name="S0_lo_vt_lex"  xintercept(maxslope(curve(v."gate",abs(i."drain"))))-0.025
+
+solve init
+solve name=drain vstep=0.05 vfinal=3.3
+save outf=S0_hi_off.str
+
+# Repeat at VD=3.3 V to measure the threshold shift and leakage.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S0_hi.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S0_hi_on.str
+
+extract init infile="S0_hi.log"
+extract name="S0_hi"     curve(v."gate",abs(i."drain")) outfile="S0_hi.dat"
+extract name="S0_hi_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S0_hi_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S0_hi_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S0_hi_ss"    500.0*($"S0_hi_v2"-$"S0_hi_v1")
+extract name="S0_hi_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S0_hi_gm"    deriv(v."gate",abs(i."drain")) outfile="S0_hi_gm.dat"
+
+extract name="S0_hi_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=3.3
+extract name="S0_hi_ratio"      $"S0_hi_ion"/$"S0_hi_ioff"
+extract name="S0_hi_dibl_mV_V"  1000.0*abs($"S0_lo_vt"-$"S0_hi_vt")/3.25
+
+extract name="S0_hi_power_W"     $"S0_hi_ion"*3.3
+extract name="S0_hi_Pd_W_um2"    $"S0_hi_power_W"/10.368
+extract name="S0_hi_headroom_V"  3.3-2.0*abs($"S0_hi_vt")
+
+# Peak oxide field over the gate sweep
+extract name="S0_hi_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=3.3))
+extract name="S0_hi_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=3.3))
+extract name="S0_hi_Eox_MVcm"   0.5e-6*($"S0_hi_oymax_Vcm"+$"S0_hi_oymin_Vcm"+abs($"S0_hi_oymax_Vcm"-$"S0_hi_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="S0_hi_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=3.3))
+extract name="S0_hi_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=3.3))
+extract name="S0_hi_Ex_MVcm"    0.5e-6*($"S0_hi_sxmax_Vcm"+$"S0_hi_sxmin_Vcm"+abs($"S0_hi_sxmax_Vcm"-$"S0_hi_sxmin_Vcm"))
+extract name="S0_hi_E_margin"   5.0-$"S0_hi_Eox_MVcm"
+
+# Estimate the slope between 90% and 100% of the drain supply.
+
+# Use the low-drain threshold plus 0.2, 0.4, 0.6 and 0.8 V.
+
+# Gate overdrive of 0.2 V
+extract name="S0_d1_vg"  $"S0_lo_vt"+0.2
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S0_d1_vg"
+solve vgate=$"S0_d1_vg"
+
+log outf=S0_d1.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S0_d1.log"
+extract name="S0_d1"     curve(v."drain",abs(i."drain")) outfile="S0_d1.dat"
+extract name="S0_d1_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S0_d1_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S0_d1_gds"        ($"S0_d1_ib"-$"S0_d1_ia")/0.33
+extract name="S0_d1_I0"         $"S0_d1_ib"-3.3*$"S0_d1_gds"
+extract name="S0_d1_lambda"     $"S0_d1_gds"/$"S0_d1_I0"
+extract name="S0_d1_VA"         $"S0_d1_I0"/$"S0_d1_gds"
+extract name="S0_d1_ro"         1.0/$"S0_d1_gds"
+extract name="S0_d1_ro_approx"  1.0/($"S0_d1_lambda"*$"S0_d1_ib")
+
+# Gate overdrive of 0.4 V
+extract name="S0_d2_vg"  $"S0_lo_vt"+0.4
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S0_d2_vg"
+solve vgate=$"S0_d2_vg"
+
+log outf=S0_d2.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S0_d2.log"
+extract name="S0_d2"     curve(v."drain",abs(i."drain")) outfile="S0_d2.dat"
+extract name="S0_d2_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S0_d2_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S0_d2_gds"        ($"S0_d2_ib"-$"S0_d2_ia")/0.33
+extract name="S0_d2_I0"         $"S0_d2_ib"-3.3*$"S0_d2_gds"
+extract name="S0_d2_lambda"     $"S0_d2_gds"/$"S0_d2_I0"
+extract name="S0_d2_VA"         $"S0_d2_I0"/$"S0_d2_gds"
+extract name="S0_d2_ro"         1.0/$"S0_d2_gds"
+extract name="S0_d2_ro_approx"  1.0/($"S0_d2_lambda"*$"S0_d2_ib")
+
+# Gate overdrive of 0.6 V
+extract name="S0_d3_vg"  $"S0_lo_vt"+0.6
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S0_d3_vg"
+solve vgate=$"S0_d3_vg"
+
+log outf=S0_d3.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S0_d3.log"
+extract name="S0_d3"     curve(v."drain",abs(i."drain")) outfile="S0_d3.dat"
+extract name="S0_d3_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S0_d3_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S0_d3_gds"        ($"S0_d3_ib"-$"S0_d3_ia")/0.33
+extract name="S0_d3_I0"         $"S0_d3_ib"-3.3*$"S0_d3_gds"
+extract name="S0_d3_lambda"     $"S0_d3_gds"/$"S0_d3_I0"
+extract name="S0_d3_VA"         $"S0_d3_I0"/$"S0_d3_gds"
+extract name="S0_d3_ro"         1.0/$"S0_d3_gds"
+extract name="S0_d3_ro_approx"  1.0/($"S0_d3_lambda"*$"S0_d3_ib")
+
+# Gate overdrive of 0.8 V
+extract name="S0_d4_vg"  $"S0_lo_vt"+0.8
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S0_d4_vg"
+solve vgate=$"S0_d4_vg"
+
+log outf=S0_d4.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S0_d4.log"
+extract name="S0_d4"     curve(v."drain",abs(i."drain")) outfile="S0_d4.dat"
+extract name="S0_d4_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S0_d4_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S0_d4_gds"        ($"S0_d4_ib"-$"S0_d4_ia")/0.33
+extract name="S0_d4_I0"         $"S0_d4_ib"-3.3*$"S0_d4_gds"
+extract name="S0_d4_lambda"     $"S0_d4_gds"/$"S0_d4_I0"
+extract name="S0_d4_VA"         $"S0_d4_I0"/$"S0_d4_gds"
+extract name="S0_d4_ro"         1.0/$"S0_d4_gds"
+extract name="S0_d4_ro_approx"  1.0/($"S0_d4_lambda"*$"S0_d4_ib")
+
+# For twice the overdrive, an exponent near 1 means linear and 2 means quadratic.
+extract name="S0_alpha"  log10($"S0_d4_ib"/$"S0_d2_ib")/log10(2.0)
+
+solve init
+solve name=gate vstep=0.025 vfinal=3.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=S0_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S0_rail.log"
+extract name="S0_rail"     curve(v."drain",abs(i."drain")) outfile="S0_rail.dat"
+extract name="S0_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S0_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S0_rail_gds"        ($"S0_rail_ib"-$"S0_rail_ia")/0.33
+extract name="S0_rail_I0"         $"S0_rail_ib"-3.3*$"S0_rail_gds"
+extract name="S0_rail_lambda"     $"S0_rail_gds"/$"S0_rail_I0"
+extract name="S0_rail_VA"         $"S0_rail_I0"/$"S0_rail_gds"
+extract name="S0_rail_ro"         1.0/$"S0_rail_gds"
+extract name="S0_rail_ro_approx"  1.0/($"S0_rail_lambda"*$"S0_rail_ib")
+
+# Body effect. S0_lo supplies the zero-bias curve. VB=-VSB, VD=50 mV.
+# DeltaVT=gamma*(sqrt(2*phiF+VSB)-sqrt(2*phiF)). Use the same ni as above.
+extract name="B0_vt"  $"S0_lo_vt"
+extract name="B0_ss"  $"S0_lo_ss"
+
+extract name="B0_delta"  0
+
+# B1   VD=0.05 V, VSB=0.5 V.
+
+solve init
+solve name=substrate vstep=-0.1 vfinal=-0.5
+solve vdrain=0.05
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=B1.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+
+extract init infile="B1.log"
+extract name="B1"     curve(v."gate",abs(i."drain")) outfile="B1.dat"
+extract name="B1_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="B1_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="B1_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="B1_ss"    500.0*($"B1_v2"-$"B1_v1")
+extract name="B1_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+
+extract name="B1_delta"   $"B1_vt"-$"B0_vt"
+extract name="B1_theory"  0.1942706002
+extract name="B1_error"   $"B1_delta"-$"B1_theory"
+
+# B2   VD=0.05 V, VSB=1 V.
+
+solve init
+solve name=substrate vstep=-0.1 vfinal=-1
+solve vdrain=0.05
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=B2.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+
+extract init infile="B2.log"
+extract name="B2"     curve(v."gate",abs(i."drain")) outfile="B2.dat"
+extract name="B2_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="B2_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="B2_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="B2_ss"    500.0*($"B2_v2"-$"B2_v1")
+extract name="B2_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+
+extract name="B2_delta"   $"B2_vt"-$"B0_vt"
+extract name="B2_theory"  0.354220029
+extract name="B2_error"   $"B2_delta"-$"B2_theory"
+
+# B3   VD=0.05 V, VSB=1.5 V.
+
+solve init
+solve name=substrate vstep=-0.1 vfinal=-1.5
+solve vdrain=0.05
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=B3.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+
+extract init infile="B3.log"
+extract name="B3"     curve(v."gate",abs(i."drain")) outfile="B3.dat"
+extract name="B3_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="B3_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="B3_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="B3_ss"    500.0*($"B3_v2"-$"B3_v1")
+extract name="B3_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+
+extract name="B3_delta"   $"B3_vt"-$"B0_vt"
+extract name="B3_theory"  0.4934042147
+extract name="B3_error"   $"B3_delta"-$"B3_theory"
+
+# B4   VD=0.05 V, VSB=2 V.
+
+solve init
+solve name=substrate vstep=-0.1 vfinal=-2
+solve vdrain=0.05
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=B4.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+
+extract init infile="B4.log"
+extract name="B4"     curve(v."gate",abs(i."drain")) outfile="B4.dat"
+extract name="B4_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="B4_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="B4_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="B4_ss"    500.0*($"B4_v2"-$"B4_v1")
+extract name="B4_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+
+extract name="B4_delta"   $"B4_vt"-$"B0_vt"
+extract name="B4_theory"  0.6182777779
+extract name="B4_error"   $"B4_delta"-$"B4_theory"
+
+# Baseline contours at each candidate voltage.
+
+solve init
+solve name=gate vstep=0.05 vfinal=2.8
+solve name=drain vstep=0.05 vfinal=2.8
+save outf=S0_U1.str
+
+solve init
+solve name=gate vstep=0.05 vfinal=2.3
+solve name=drain vstep=0.05 vfinal=2.3
+save outf=S0_U2.str
+
+solve init
+solve name=gate vstep=0.05 vfinal=1.8
+solve name=drain vstep=0.05 vfinal=1.8
+save outf=S0_U3.str
+
+solve init
+solve name=gate vstep=0.05 vfinal=1.3
+solve name=drain vstep=0.05 vfinal=1.3
+save outf=S0_U4.str
+
+solve init
+solve name=gate vstep=0.05 vfinal=0.8
+solve name=drain vstep=0.05 vfinal=0.8
+save outf=S0_U5.str
+
+# ==================================================================
+# STAGE 2    Scale the device at 3.3 V
+# ==================================================================
+
+# ------------------------------------------------------------------
+# S1   L=0.9500456958 um   W=4.750228479 um   tox=15.83409493 nm   rj=158.3409493 nm
+# Mid-channel x=0.6135711785 um. Horizontal band cut y=0.0001319507911 um.
+
+go atlas
+
+mesh space.mult=1.0 width=4.750228479
+
+x.mesh loc=0 spac=0.01319507911
+x.mesh loc=0.09896309331 spac=0.006597539554
+x.mesh loc=0.1319507911 spac=0.001649384888
+x.mesh loc=0.1385483306 spac=0.001649384888
+x.mesh loc=0.6135711785 spac=0.03166818986
+x.mesh loc=1.088594026 spac=0.001649384888
+x.mesh loc=1.095191566 spac=0.001649384888
+x.mesh loc=1.128179264 spac=0.006597539554
+x.mesh loc=1.227142357 spac=0.01319507911
+
+y.mesh loc=-0.2158340949 spac=0.05
+y.mesh loc=-0.01583409493 spac=0.002639015822
+y.mesh loc=-0.007917047465 spac=0.001979261866
+y.mesh loc=0 spac=0.0006597539554
+y.mesh loc=0.0001319507911 spac=0.0002639015822
+y.mesh loc=0.01583409493 spac=0.002639015822
+y.mesh loc=0.1583409493 spac=0.01055606329
+y.mesh loc=0.48 spac=0.06
+y.mesh loc=1 spac=0.1
+
+region number=1 material=Silicon y.min=0 y.max=1
+region number=2 material=SiO2 y.min=-0.2158340949 y.max=0
+
+electrode name=gate x.min=0.1385483306 x.max=1.088594026 y.min=-0.2158340949 y.max=-0.01583409493
+electrode name=source x.min=0 x.max=0.09896309331 y.min=0 y.max=0
+electrode name=drain x.min=1.128179264 x.max=1.227142357 y.min=0 y.max=0
+electrode name=substrate bottom
+
+doping uniform p.type conc=6.062866266e+16 region=1
+doping uniform n.type conc=1e20 x.min=0 x.max=0.1319507911 y.min=0 y.max=0.1583409493
+doping uniform n.type conc=1e20 x.min=1.095191566 x.max=1.227142357 y.min=0 y.max=0.1583409493
+
+material material=Silicon eg300=1.14 permittivity=11.7 affinity=4.17 nc300=2.8e19 nv300=1.04e19
+material material=SiO2 permittivity=3.9
+interface qf=3e10
+contact name=gate workfunction=4.35
+
+models cvt srh fermi temperature=300 print
+method newton trap maxtrap=10 itlimit=40
+
+output e.field ex.field ey.field flowlines e.mobility h.mobility \
+       con.band val.band band.param qfn qfp e.velocity
+
+probe name=n_surf n.conc x=0.6135711785 y=0.0001319507911
+probe name=p_surf p.conc x=0.6135711785 y=0.0001319507911
+probe name=psi_s potential x=0.6135711785 y=0.0001319507911
+probe name=psi_b potential x=0.6135711785 y=0.95
+probe name=oymax max field dir=90 x.min=0.1385483306 x.max=1.088594026 y.min=-0.01581826083 y.max=-0.00001583409493
+probe name=oymin min field dir=90 x.min=0.1385483306 x.max=1.088594026 y.min=-0.01581826083 y.max=-0.00001583409493
+probe name=sxmax max field dir=0 x.min=0.1319507911 x.max=1.095191566 y.min=0 y.max=0.01583409493
+probe name=sxmin min field dir=0 x.min=0.1319507911 x.max=1.095191566 y.min=0 y.max=0.01583409493
+
+solve init
+save outf=S1_eq.str
+
+extract name="S1_Cox_theory_F"   9.841903135e-15
+extract name="S1_Cmin_theory_F"  2.568442138e-15
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Compare the 1 MHz and quasi-static gate capacitances.
+log outf=S1_hf.log
+solve name=gate vgate=-3.2 vstep=0.025 vfinal=3.3 ac freq=1e6
+log off
+
+extract init infile="S1_hf.log"
+extract name="S1_hf"            curve(v."gate",abs(c."gate""gate")) outfile="S1_hf.dat"
+extract name="S1_hf_Cox_acc_F"  y.val from curve(v."gate",abs(c."gate""gate")) where x.val=-3
+extract name="S1_hf_Cmin_F"     min(abs(c."gate""gate"))
+extract name="S1_hf_Cinv_F"     y.val from curve(v."gate",abs(c."gate""gate")) where x.val=3.3
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+log outf=S1_qs.log
+solve name=gate vgate=-3.2 vstep=0.01 vfinal=3.3 qscv
+log off
+
+extract init infile="S1_qs.log"
+extract name="S1_qs"            curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3) outfile="S1_qs.dat"
+extract name="S1_qs_Cox_acc_F"  y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=-3
+extract name="S1_qs_Cmin_F"     min(curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3))
+extract name="S1_qs_Cinv_F"     y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=3.3
+
+solve init
+solve vdrain=0.05
+save outf=S1_lo_off.str
+
+# Sweep the gate at VD=0.05 V to find the linear threshold.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S1_lo.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S1_lo_on.str
+
+extract init infile="S1_lo.log"
+extract name="S1_lo"     curve(v."gate",abs(i."drain")) outfile="S1_lo.dat"
+extract name="S1_lo_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S1_lo_v1"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S1_lo_v2"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S1_lo_ss"      500.0*($"S1_lo_v2"-$"S1_lo_v1")
+extract name="S1_lo_ioff"    y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S1_lo_gm"      deriv(v."gate",abs(i."drain")) outfile="S1_lo_gm.dat"
+extract name="S1_lo_vt_lex"  xintercept(maxslope(curve(v."gate",abs(i."drain"))))-0.025
+
+solve init
+solve name=drain vstep=0.05 vfinal=3.3
+save outf=S1_hi_off.str
+
+# Repeat at VD=3.3 V to measure the threshold shift and leakage.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S1_hi.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S1_hi_on.str
+
+extract init infile="S1_hi.log"
+extract name="S1_hi"     curve(v."gate",abs(i."drain")) outfile="S1_hi.dat"
+extract name="S1_hi_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S1_hi_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S1_hi_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S1_hi_ss"    500.0*($"S1_hi_v2"-$"S1_hi_v1")
+extract name="S1_hi_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S1_hi_gm"    deriv(v."gate",abs(i."drain")) outfile="S1_hi_gm.dat"
+
+extract name="S1_hi_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=3.3
+extract name="S1_hi_ratio"      $"S1_hi_ion"/$"S1_hi_ioff"
+extract name="S1_hi_dibl_mV_V"  1000.0*abs($"S1_lo_vt"-$"S1_hi_vt")/3.25
+
+extract name="S1_hi_power_W"     $"S1_hi_ion"*3.3
+extract name="S1_hi_Pd_W_um2"    $"S1_hi_power_W"/4.51293412
+extract name="S1_hi_headroom_V"  3.3-2.0*abs($"S1_hi_vt")
+
+# Peak oxide field over the gate sweep
+extract name="S1_hi_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=3.3))
+extract name="S1_hi_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=3.3))
+extract name="S1_hi_Eox_MVcm"   0.5e-6*($"S1_hi_oymax_Vcm"+$"S1_hi_oymin_Vcm"+abs($"S1_hi_oymax_Vcm"-$"S1_hi_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="S1_hi_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=3.3))
+extract name="S1_hi_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=3.3))
+extract name="S1_hi_Ex_MVcm"    0.5e-6*($"S1_hi_sxmax_Vcm"+$"S1_hi_sxmin_Vcm"+abs($"S1_hi_sxmax_Vcm"-$"S1_hi_sxmin_Vcm"))
+extract name="S1_hi_E_margin"   5.0-$"S1_hi_Eox_MVcm"
+
+# Use the low-drain threshold plus 0.2, 0.4, 0.6 and 0.8 V.
+
+# Gate overdrive of 0.2 V
+extract name="S1_d1_vg"  $"S1_lo_vt"+0.2
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S1_d1_vg"
+solve vgate=$"S1_d1_vg"
+
+log outf=S1_d1.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S1_d1.log"
+extract name="S1_d1"     curve(v."drain",abs(i."drain")) outfile="S1_d1.dat"
+extract name="S1_d1_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S1_d1_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S1_d1_gds"        ($"S1_d1_ib"-$"S1_d1_ia")/0.33
+extract name="S1_d1_I0"         $"S1_d1_ib"-3.3*$"S1_d1_gds"
+extract name="S1_d1_lambda"     $"S1_d1_gds"/$"S1_d1_I0"
+extract name="S1_d1_VA"         $"S1_d1_I0"/$"S1_d1_gds"
+extract name="S1_d1_ro"         1.0/$"S1_d1_gds"
+extract name="S1_d1_ro_approx"  1.0/($"S1_d1_lambda"*$"S1_d1_ib")
+
+# Gate overdrive of 0.4 V
+extract name="S1_d2_vg"  $"S1_lo_vt"+0.4
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S1_d2_vg"
+solve vgate=$"S1_d2_vg"
+
+log outf=S1_d2.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S1_d2.log"
+extract name="S1_d2"     curve(v."drain",abs(i."drain")) outfile="S1_d2.dat"
+extract name="S1_d2_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S1_d2_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S1_d2_gds"        ($"S1_d2_ib"-$"S1_d2_ia")/0.33
+extract name="S1_d2_I0"         $"S1_d2_ib"-3.3*$"S1_d2_gds"
+extract name="S1_d2_lambda"     $"S1_d2_gds"/$"S1_d2_I0"
+extract name="S1_d2_VA"         $"S1_d2_I0"/$"S1_d2_gds"
+extract name="S1_d2_ro"         1.0/$"S1_d2_gds"
+extract name="S1_d2_ro_approx"  1.0/($"S1_d2_lambda"*$"S1_d2_ib")
+
+# Gate overdrive of 0.6 V
+extract name="S1_d3_vg"  $"S1_lo_vt"+0.6
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S1_d3_vg"
+solve vgate=$"S1_d3_vg"
+
+log outf=S1_d3.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S1_d3.log"
+extract name="S1_d3"     curve(v."drain",abs(i."drain")) outfile="S1_d3.dat"
+extract name="S1_d3_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S1_d3_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S1_d3_gds"        ($"S1_d3_ib"-$"S1_d3_ia")/0.33
+extract name="S1_d3_I0"         $"S1_d3_ib"-3.3*$"S1_d3_gds"
+extract name="S1_d3_lambda"     $"S1_d3_gds"/$"S1_d3_I0"
+extract name="S1_d3_VA"         $"S1_d3_I0"/$"S1_d3_gds"
+extract name="S1_d3_ro"         1.0/$"S1_d3_gds"
+extract name="S1_d3_ro_approx"  1.0/($"S1_d3_lambda"*$"S1_d3_ib")
+
+# Gate overdrive of 0.8 V
+extract name="S1_d4_vg"  $"S1_lo_vt"+0.8
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S1_d4_vg"
+solve vgate=$"S1_d4_vg"
+
+log outf=S1_d4.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S1_d4.log"
+extract name="S1_d4"     curve(v."drain",abs(i."drain")) outfile="S1_d4.dat"
+extract name="S1_d4_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S1_d4_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S1_d4_gds"        ($"S1_d4_ib"-$"S1_d4_ia")/0.33
+extract name="S1_d4_I0"         $"S1_d4_ib"-3.3*$"S1_d4_gds"
+extract name="S1_d4_lambda"     $"S1_d4_gds"/$"S1_d4_I0"
+extract name="S1_d4_VA"         $"S1_d4_I0"/$"S1_d4_gds"
+extract name="S1_d4_ro"         1.0/$"S1_d4_gds"
+extract name="S1_d4_ro_approx"  1.0/($"S1_d4_lambda"*$"S1_d4_ib")
+
+solve init
+solve name=gate vstep=0.025 vfinal=3.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=S1_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S1_rail.log"
+extract name="S1_rail"     curve(v."drain",abs(i."drain")) outfile="S1_rail.dat"
+extract name="S1_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S1_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S1_rail_gds"        ($"S1_rail_ib"-$"S1_rail_ia")/0.33
+extract name="S1_rail_I0"         $"S1_rail_ib"-3.3*$"S1_rail_gds"
+extract name="S1_rail_lambda"     $"S1_rail_gds"/$"S1_rail_I0"
+extract name="S1_rail_VA"         $"S1_rail_I0"/$"S1_rail_gds"
+extract name="S1_rail_ro"         1.0/$"S1_rail_gds"
+extract name="S1_rail_ro_approx"  1.0/($"S1_rail_lambda"*$"S1_rail_ib")
+
+# ------------------------------------------------------------------
+# S2   L=0.6267964056 um   W=3.133982028 um   tox=10.44660676 nm   rj=104.4660676 nm
+# Mid-channel x=0.4048060119 um. Horizontal band cut y=0.00008705505633 um.
+
+go atlas
+
+mesh space.mult=1.0 width=3.133982028
+
+x.mesh loc=0 spac=0.008705505633
+x.mesh loc=0.06529129225 spac=0.004352752816
+x.mesh loc=0.08705505633 spac=0.001088188204
+x.mesh loc=0.09140780915 spac=0.001088188204
+x.mesh loc=0.4048060119 spac=0.02089321352
+x.mesh loc=0.7182042147 spac=0.001088188204
+x.mesh loc=0.7225569675 spac=0.001088188204
+x.mesh loc=0.7443207316 spac=0.004352752816
+x.mesh loc=0.8096120239 spac=0.008705505633
+
+y.mesh loc=-0.2104466068 spac=0.05
+y.mesh loc=-0.01044660676 spac=0.001741101127
+y.mesh loc=-0.00522330338 spac=0.001305825845
+y.mesh loc=0 spac=0.0004352752816
+y.mesh loc=0.00008705505633 spac=0.0001741101127
+y.mesh loc=0.01044660676 spac=0.001741101127
+y.mesh loc=0.1044660676 spac=0.006964404506
+y.mesh loc=0.48 spac=0.06
+y.mesh loc=1 spac=0.1
+
+region number=1 material=Silicon y.min=0 y.max=1
+region number=2 material=SiO2 y.min=-0.2104466068 y.max=0
+
+electrode name=gate x.min=0.09140780915 x.max=0.7182042147 y.min=-0.2104466068 y.max=-0.01044660676
+electrode name=source x.min=0 x.max=0.06529129225 y.min=0 y.max=0
+electrode name=drain x.min=0.7443207316 x.max=0.8096120239 y.min=0 y.max=0
+electrode name=substrate bottom
+
+doping uniform p.type conc=9.189586840e+16 region=1
+doping uniform n.type conc=1e20 x.min=0 x.max=0.08705505633 y.min=0 y.max=0.1044660676
+doping uniform n.type conc=1e20 x.min=0.7225569675 x.max=0.8096120239 y.min=0 y.max=0.1044660676
+
+material material=Silicon eg300=1.14 permittivity=11.7 affinity=4.17 nc300=2.8e19 nv300=1.04e19
+material material=SiO2 permittivity=3.9
+interface qf=3e10
+contact name=gate workfunction=4.35
+
+models cvt srh fermi temperature=300 print
+method newton trap maxtrap=10 itlimit=40
+
+output e.field ex.field ey.field flowlines e.mobility h.mobility \
+       con.band val.band band.param qfn qfp e.velocity
+
+probe name=n_surf n.conc x=0.4048060119 y=0.00008705505633
+probe name=p_surf p.conc x=0.4048060119 y=0.00008705505633
+probe name=psi_s potential x=0.4048060119 y=0.00008705505633
+probe name=psi_b potential x=0.4048060119 y=0.95
+probe name=oymax max field dir=90 x.min=0.09140780915 x.max=0.7182042147 y.min=-0.01043616015 y.max=-0.00001044660676
+probe name=oymin min field dir=90 x.min=0.09140780915 x.max=0.7182042147 y.min=-0.01043616015 y.max=-0.00001044660676
+probe name=sxmax max field dir=0 x.min=0.08705505633 x.max=0.7225569675 y.min=0 y.max=0.01044660676
+probe name=sxmin min field dir=0 x.min=0.08705505633 x.max=0.7225569675 y.min=0 y.max=0.01044660676
+
+solve init
+save outf=S2_eq.str
+
+extract name="S2_Cox_theory_F"   6.493234522e-15
+extract name="S2_Cmin_theory_F"  1.433280193e-15
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Compare the 1 MHz and quasi-static gate capacitances.
+log outf=S2_hf.log
+solve name=gate vgate=-3.2 vstep=0.025 vfinal=3.3 ac freq=1e6
+log off
+
+extract init infile="S2_hf.log"
+extract name="S2_hf"            curve(v."gate",abs(c."gate""gate")) outfile="S2_hf.dat"
+extract name="S2_hf_Cox_acc_F"  y.val from curve(v."gate",abs(c."gate""gate")) where x.val=-3
+extract name="S2_hf_Cmin_F"     min(abs(c."gate""gate"))
+extract name="S2_hf_Cinv_F"     y.val from curve(v."gate",abs(c."gate""gate")) where x.val=3.3
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+log outf=S2_qs.log
+solve name=gate vgate=-3.2 vstep=0.01 vfinal=3.3 qscv
+log off
+
+extract init infile="S2_qs.log"
+extract name="S2_qs"            curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3) outfile="S2_qs.dat"
+extract name="S2_qs_Cox_acc_F"  y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=-3
+extract name="S2_qs_Cmin_F"     min(curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3))
+extract name="S2_qs_Cinv_F"     y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=3.3
+
+solve init
+solve vdrain=0.05
+save outf=S2_lo_off.str
+
+# Sweep the gate at VD=0.05 V to find the linear threshold.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S2_lo.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S2_lo_on.str
+
+extract init infile="S2_lo.log"
+extract name="S2_lo"     curve(v."gate",abs(i."drain")) outfile="S2_lo.dat"
+extract name="S2_lo_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S2_lo_v1"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S2_lo_v2"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S2_lo_ss"      500.0*($"S2_lo_v2"-$"S2_lo_v1")
+extract name="S2_lo_ioff"    y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S2_lo_gm"      deriv(v."gate",abs(i."drain")) outfile="S2_lo_gm.dat"
+extract name="S2_lo_vt_lex"  xintercept(maxslope(curve(v."gate",abs(i."drain"))))-0.025
+
+solve init
+solve name=drain vstep=0.05 vfinal=3.3
+save outf=S2_hi_off.str
+
+# Repeat at VD=3.3 V to measure the threshold shift and leakage.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S2_hi.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S2_hi_on.str
+
+extract init infile="S2_hi.log"
+extract name="S2_hi"     curve(v."gate",abs(i."drain")) outfile="S2_hi.dat"
+extract name="S2_hi_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S2_hi_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S2_hi_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S2_hi_ss"    500.0*($"S2_hi_v2"-$"S2_hi_v1")
+extract name="S2_hi_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S2_hi_gm"    deriv(v."gate",abs(i."drain")) outfile="S2_hi_gm.dat"
+
+extract name="S2_hi_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=3.3
+extract name="S2_hi_ratio"      $"S2_hi_ion"/$"S2_hi_ioff"
+extract name="S2_hi_dibl_mV_V"  1000.0*abs($"S2_lo_vt"-$"S2_hi_vt")/3.25
+
+extract name="S2_hi_power_W"     $"S2_hi_ion"*3.3
+extract name="S2_hi_Pd_W_um2"    $"S2_hi_power_W"/1.96436867
+extract name="S2_hi_headroom_V"  3.3-2.0*abs($"S2_hi_vt")
+
+# Peak oxide field over the gate sweep
+extract name="S2_hi_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=3.3))
+extract name="S2_hi_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=3.3))
+extract name="S2_hi_Eox_MVcm"   0.5e-6*($"S2_hi_oymax_Vcm"+$"S2_hi_oymin_Vcm"+abs($"S2_hi_oymax_Vcm"-$"S2_hi_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="S2_hi_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=3.3))
+extract name="S2_hi_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=3.3))
+extract name="S2_hi_Ex_MVcm"    0.5e-6*($"S2_hi_sxmax_Vcm"+$"S2_hi_sxmin_Vcm"+abs($"S2_hi_sxmax_Vcm"-$"S2_hi_sxmin_Vcm"))
+extract name="S2_hi_E_margin"   5.0-$"S2_hi_Eox_MVcm"
+
+# Use the low-drain threshold plus 0.2, 0.4, 0.6 and 0.8 V.
+
+# Gate overdrive of 0.2 V
+extract name="S2_d1_vg"  $"S2_lo_vt"+0.2
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S2_d1_vg"
+solve vgate=$"S2_d1_vg"
+
+log outf=S2_d1.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S2_d1.log"
+extract name="S2_d1"     curve(v."drain",abs(i."drain")) outfile="S2_d1.dat"
+extract name="S2_d1_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S2_d1_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S2_d1_gds"        ($"S2_d1_ib"-$"S2_d1_ia")/0.33
+extract name="S2_d1_I0"         $"S2_d1_ib"-3.3*$"S2_d1_gds"
+extract name="S2_d1_lambda"     $"S2_d1_gds"/$"S2_d1_I0"
+extract name="S2_d1_VA"         $"S2_d1_I0"/$"S2_d1_gds"
+extract name="S2_d1_ro"         1.0/$"S2_d1_gds"
+extract name="S2_d1_ro_approx"  1.0/($"S2_d1_lambda"*$"S2_d1_ib")
+
+# Gate overdrive of 0.4 V
+extract name="S2_d2_vg"  $"S2_lo_vt"+0.4
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S2_d2_vg"
+solve vgate=$"S2_d2_vg"
+
+log outf=S2_d2.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S2_d2.log"
+extract name="S2_d2"     curve(v."drain",abs(i."drain")) outfile="S2_d2.dat"
+extract name="S2_d2_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S2_d2_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S2_d2_gds"        ($"S2_d2_ib"-$"S2_d2_ia")/0.33
+extract name="S2_d2_I0"         $"S2_d2_ib"-3.3*$"S2_d2_gds"
+extract name="S2_d2_lambda"     $"S2_d2_gds"/$"S2_d2_I0"
+extract name="S2_d2_VA"         $"S2_d2_I0"/$"S2_d2_gds"
+extract name="S2_d2_ro"         1.0/$"S2_d2_gds"
+extract name="S2_d2_ro_approx"  1.0/($"S2_d2_lambda"*$"S2_d2_ib")
+
+# Gate overdrive of 0.6 V
+extract name="S2_d3_vg"  $"S2_lo_vt"+0.6
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S2_d3_vg"
+solve vgate=$"S2_d3_vg"
+
+log outf=S2_d3.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S2_d3.log"
+extract name="S2_d3"     curve(v."drain",abs(i."drain")) outfile="S2_d3.dat"
+extract name="S2_d3_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S2_d3_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S2_d3_gds"        ($"S2_d3_ib"-$"S2_d3_ia")/0.33
+extract name="S2_d3_I0"         $"S2_d3_ib"-3.3*$"S2_d3_gds"
+extract name="S2_d3_lambda"     $"S2_d3_gds"/$"S2_d3_I0"
+extract name="S2_d3_VA"         $"S2_d3_I0"/$"S2_d3_gds"
+extract name="S2_d3_ro"         1.0/$"S2_d3_gds"
+extract name="S2_d3_ro_approx"  1.0/($"S2_d3_lambda"*$"S2_d3_ib")
+
+# Gate overdrive of 0.8 V
+extract name="S2_d4_vg"  $"S2_lo_vt"+0.8
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S2_d4_vg"
+solve vgate=$"S2_d4_vg"
+
+log outf=S2_d4.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S2_d4.log"
+extract name="S2_d4"     curve(v."drain",abs(i."drain")) outfile="S2_d4.dat"
+extract name="S2_d4_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S2_d4_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S2_d4_gds"        ($"S2_d4_ib"-$"S2_d4_ia")/0.33
+extract name="S2_d4_I0"         $"S2_d4_ib"-3.3*$"S2_d4_gds"
+extract name="S2_d4_lambda"     $"S2_d4_gds"/$"S2_d4_I0"
+extract name="S2_d4_VA"         $"S2_d4_I0"/$"S2_d4_gds"
+extract name="S2_d4_ro"         1.0/$"S2_d4_gds"
+extract name="S2_d4_ro_approx"  1.0/($"S2_d4_lambda"*$"S2_d4_ib")
+
+solve init
+solve name=gate vstep=0.025 vfinal=3.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=S2_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S2_rail.log"
+extract name="S2_rail"     curve(v."drain",abs(i."drain")) outfile="S2_rail.dat"
+extract name="S2_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S2_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S2_rail_gds"        ($"S2_rail_ib"-$"S2_rail_ia")/0.33
+extract name="S2_rail_I0"         $"S2_rail_ib"-3.3*$"S2_rail_gds"
+extract name="S2_rail_lambda"     $"S2_rail_gds"/$"S2_rail_I0"
+extract name="S2_rail_VA"         $"S2_rail_I0"/$"S2_rail_gds"
+extract name="S2_rail_ro"         1.0/$"S2_rail_gds"
+extract name="S2_rail_ro_approx"  1.0/($"S2_rail_lambda"*$"S2_rail_ib")
+
+# ------------------------------------------------------------------
+# S3   L=0.4135314078 um   W=2.067657039 um   tox=6.89219013 nm   rj=68.9219013 nm
+# Mid-channel x=0.2670723675 um. Horizontal band cut y=0.00005743491775 um.
+
+go atlas
+
+mesh space.mult=1.0 width=2.067657039
+
+x.mesh loc=0 spac=0.005743491775
+x.mesh loc=0.04307618831 spac=0.002871745887
+x.mesh loc=0.05743491775 spac=0.0007179364719
+x.mesh loc=0.06030666364 spac=0.0007179364719
+x.mesh loc=0.2670723675 spac=0.01378438026
+x.mesh loc=0.4738380714 spac=0.0007179364719
+x.mesh loc=0.4767098173 spac=0.0007179364719
+x.mesh loc=0.4910685468 spac=0.002871745887
+x.mesh loc=0.5341447351 spac=0.005743491775
+
+y.mesh loc=-0.2068921901 spac=0.05
+y.mesh loc=-0.00689219013 spac=0.001148698355
+y.mesh loc=-0.003446095065 spac=0.0008615237662
+y.mesh loc=0 spac=0.0002871745887
+y.mesh loc=0.00005743491775 spac=0.0001148698355
+y.mesh loc=0.00689219013 spac=0.001148698355
+y.mesh loc=0.0689219013 spac=0.00459479342
+y.mesh loc=0.48 spac=0.06
+y.mesh loc=1 spac=0.1
+
+region number=1 material=Silicon y.min=0 y.max=1
+region number=2 material=SiO2 y.min=-0.2068921901 y.max=0
+
+electrode name=gate x.min=0.06030666364 x.max=0.4738380714 y.min=-0.2068921901 y.max=-0.00689219013
+electrode name=source x.min=0 x.max=0.04307618831 y.min=0 y.max=0
+electrode name=drain x.min=0.4910685468 x.max=0.5341447351 y.min=0 y.max=0
+electrode name=substrate bottom
+
+doping uniform p.type conc=1.392880901e+17 region=1
+doping uniform n.type conc=1e20 x.min=0 x.max=0.05743491775 y.min=0 y.max=0.0689219013
+doping uniform n.type conc=1e20 x.min=0.4767098173 x.max=0.5341447351 y.min=0 y.max=0.0689219013
+
+material material=Silicon eg300=1.14 permittivity=11.7 affinity=4.17 nc300=2.8e19 nv300=1.04e19
+material material=SiO2 permittivity=3.9
+interface qf=3e10
+contact name=gate workfunction=4.35
+
+models cvt srh fermi temperature=300 print
+method newton trap maxtrap=10 itlimit=40
+
+output e.field ex.field ey.field flowlines e.mobility h.mobility \
+       con.band val.band band.param qfn qfp e.velocity
+
+probe name=n_surf n.conc x=0.2670723675 y=0.00005743491775
+probe name=p_surf p.conc x=0.2670723675 y=0.00005743491775
+probe name=psi_s potential x=0.2670723675 y=0.00005743491775
+probe name=psi_b potential x=0.2670723675 y=0.95
+probe name=oymax max field dir=90 x.min=0.06030666364 x.max=0.4738380714 y.min=-0.00688529794 y.max=-0.00000689219013
+probe name=oymin min field dir=90 x.min=0.06030666364 x.max=0.4738380714 y.min=-0.00688529794 y.max=-0.00000689219013
+probe name=sxmax max field dir=0 x.min=0.05743491775 x.max=0.4767098173 y.min=0 y.max=0.00689219013
+probe name=sxmin min field dir=0 x.min=0.05743491775 x.max=0.4767098173 y.min=0 y.max=0.00689219013
+
+solve init
+save outf=S3_eq.str
+
+extract name="S3_Cox_theory_F"   4.283937159e-15
+extract name="S3_Cmin_theory_F"  7.933600019e-16
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Compare the 1 MHz and quasi-static gate capacitances.
+log outf=S3_hf.log
+solve name=gate vgate=-3.2 vstep=0.025 vfinal=3.3 ac freq=1e6
+log off
+
+extract init infile="S3_hf.log"
+extract name="S3_hf"            curve(v."gate",abs(c."gate""gate")) outfile="S3_hf.dat"
+extract name="S3_hf_Cox_acc_F"  y.val from curve(v."gate",abs(c."gate""gate")) where x.val=-3
+extract name="S3_hf_Cmin_F"     min(abs(c."gate""gate"))
+extract name="S3_hf_Cinv_F"     y.val from curve(v."gate",abs(c."gate""gate")) where x.val=3.3
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+log outf=S3_qs.log
+solve name=gate vgate=-3.2 vstep=0.01 vfinal=3.3 qscv
+log off
+
+extract init infile="S3_qs.log"
+extract name="S3_qs"            curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3) outfile="S3_qs.dat"
+extract name="S3_qs_Cox_acc_F"  y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=-3
+extract name="S3_qs_Cmin_F"     min(curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3))
+extract name="S3_qs_Cinv_F"     y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=3.3
+
+solve init
+solve vdrain=0.05
+save outf=S3_lo_off.str
+
+# Sweep the gate at VD=0.05 V to find the linear threshold.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S3_lo.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S3_lo_on.str
+
+extract init infile="S3_lo.log"
+extract name="S3_lo"     curve(v."gate",abs(i."drain")) outfile="S3_lo.dat"
+extract name="S3_lo_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S3_lo_v1"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S3_lo_v2"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S3_lo_ss"      500.0*($"S3_lo_v2"-$"S3_lo_v1")
+extract name="S3_lo_ioff"    y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S3_lo_gm"      deriv(v."gate",abs(i."drain")) outfile="S3_lo_gm.dat"
+extract name="S3_lo_vt_lex"  xintercept(maxslope(curve(v."gate",abs(i."drain"))))-0.025
+
+solve init
+solve name=drain vstep=0.05 vfinal=3.3
+save outf=S3_hi_off.str
+
+# Repeat at VD=3.3 V to measure the threshold shift and leakage.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S3_hi.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S3_hi_on.str
+
+extract init infile="S3_hi.log"
+extract name="S3_hi"     curve(v."gate",abs(i."drain")) outfile="S3_hi.dat"
+extract name="S3_hi_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S3_hi_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S3_hi_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S3_hi_ss"    500.0*($"S3_hi_v2"-$"S3_hi_v1")
+extract name="S3_hi_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S3_hi_gm"    deriv(v."gate",abs(i."drain")) outfile="S3_hi_gm.dat"
+
+extract name="S3_hi_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=3.3
+extract name="S3_hi_ratio"      $"S3_hi_ion"/$"S3_hi_ioff"
+extract name="S3_hi_dibl_mV_V"  1000.0*abs($"S3_lo_vt"-$"S3_hi_vt")/3.25
+
+extract name="S3_hi_power_W"     $"S3_hi_ion"*3.3
+extract name="S3_hi_Pd_W_um2"    $"S3_hi_power_W"/0.8550411262
+extract name="S3_hi_headroom_V"  3.3-2.0*abs($"S3_hi_vt")
+
+# Peak oxide field over the gate sweep
+extract name="S3_hi_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=3.3))
+extract name="S3_hi_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=3.3))
+extract name="S3_hi_Eox_MVcm"   0.5e-6*($"S3_hi_oymax_Vcm"+$"S3_hi_oymin_Vcm"+abs($"S3_hi_oymax_Vcm"-$"S3_hi_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="S3_hi_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=3.3))
+extract name="S3_hi_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=3.3))
+extract name="S3_hi_Ex_MVcm"    0.5e-6*($"S3_hi_sxmax_Vcm"+$"S3_hi_sxmin_Vcm"+abs($"S3_hi_sxmax_Vcm"-$"S3_hi_sxmin_Vcm"))
+extract name="S3_hi_E_margin"   5.0-$"S3_hi_Eox_MVcm"
+
+# Use the low-drain threshold plus 0.2, 0.4, 0.6 and 0.8 V.
+
+# Gate overdrive of 0.2 V
+extract name="S3_d1_vg"  $"S3_lo_vt"+0.2
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S3_d1_vg"
+solve vgate=$"S3_d1_vg"
+
+log outf=S3_d1.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S3_d1.log"
+extract name="S3_d1"     curve(v."drain",abs(i."drain")) outfile="S3_d1.dat"
+extract name="S3_d1_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S3_d1_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S3_d1_gds"        ($"S3_d1_ib"-$"S3_d1_ia")/0.33
+extract name="S3_d1_I0"         $"S3_d1_ib"-3.3*$"S3_d1_gds"
+extract name="S3_d1_lambda"     $"S3_d1_gds"/$"S3_d1_I0"
+extract name="S3_d1_VA"         $"S3_d1_I0"/$"S3_d1_gds"
+extract name="S3_d1_ro"         1.0/$"S3_d1_gds"
+extract name="S3_d1_ro_approx"  1.0/($"S3_d1_lambda"*$"S3_d1_ib")
+
+# Gate overdrive of 0.4 V
+extract name="S3_d2_vg"  $"S3_lo_vt"+0.4
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S3_d2_vg"
+solve vgate=$"S3_d2_vg"
+
+log outf=S3_d2.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S3_d2.log"
+extract name="S3_d2"     curve(v."drain",abs(i."drain")) outfile="S3_d2.dat"
+extract name="S3_d2_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S3_d2_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S3_d2_gds"        ($"S3_d2_ib"-$"S3_d2_ia")/0.33
+extract name="S3_d2_I0"         $"S3_d2_ib"-3.3*$"S3_d2_gds"
+extract name="S3_d2_lambda"     $"S3_d2_gds"/$"S3_d2_I0"
+extract name="S3_d2_VA"         $"S3_d2_I0"/$"S3_d2_gds"
+extract name="S3_d2_ro"         1.0/$"S3_d2_gds"
+extract name="S3_d2_ro_approx"  1.0/($"S3_d2_lambda"*$"S3_d2_ib")
+
+# Gate overdrive of 0.6 V
+extract name="S3_d3_vg"  $"S3_lo_vt"+0.6
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S3_d3_vg"
+solve vgate=$"S3_d3_vg"
+
+log outf=S3_d3.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S3_d3.log"
+extract name="S3_d3"     curve(v."drain",abs(i."drain")) outfile="S3_d3.dat"
+extract name="S3_d3_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S3_d3_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S3_d3_gds"        ($"S3_d3_ib"-$"S3_d3_ia")/0.33
+extract name="S3_d3_I0"         $"S3_d3_ib"-3.3*$"S3_d3_gds"
+extract name="S3_d3_lambda"     $"S3_d3_gds"/$"S3_d3_I0"
+extract name="S3_d3_VA"         $"S3_d3_I0"/$"S3_d3_gds"
+extract name="S3_d3_ro"         1.0/$"S3_d3_gds"
+extract name="S3_d3_ro_approx"  1.0/($"S3_d3_lambda"*$"S3_d3_ib")
+
+# Gate overdrive of 0.8 V
+extract name="S3_d4_vg"  $"S3_lo_vt"+0.8
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S3_d4_vg"
+solve vgate=$"S3_d4_vg"
+
+log outf=S3_d4.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S3_d4.log"
+extract name="S3_d4"     curve(v."drain",abs(i."drain")) outfile="S3_d4.dat"
+extract name="S3_d4_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S3_d4_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S3_d4_gds"        ($"S3_d4_ib"-$"S3_d4_ia")/0.33
+extract name="S3_d4_I0"         $"S3_d4_ib"-3.3*$"S3_d4_gds"
+extract name="S3_d4_lambda"     $"S3_d4_gds"/$"S3_d4_I0"
+extract name="S3_d4_VA"         $"S3_d4_I0"/$"S3_d4_gds"
+extract name="S3_d4_ro"         1.0/$"S3_d4_gds"
+extract name="S3_d4_ro_approx"  1.0/($"S3_d4_lambda"*$"S3_d4_ib")
+
+solve init
+solve name=gate vstep=0.025 vfinal=3.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=S3_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S3_rail.log"
+extract name="S3_rail"     curve(v."drain",abs(i."drain")) outfile="S3_rail.dat"
+extract name="S3_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S3_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S3_rail_gds"        ($"S3_rail_ib"-$"S3_rail_ia")/0.33
+extract name="S3_rail_I0"         $"S3_rail_ib"-3.3*$"S3_rail_gds"
+extract name="S3_rail_lambda"     $"S3_rail_gds"/$"S3_rail_I0"
+extract name="S3_rail_VA"         $"S3_rail_I0"/$"S3_rail_gds"
+extract name="S3_rail_ro"         1.0/$"S3_rail_gds"
+extract name="S3_rail_ro_approx"  1.0/($"S3_rail_lambda"*$"S3_rail_ib")
+
+# ------------------------------------------------------------------
+# S4   L=0.272828982 um   W=1.36414491 um   tox=4.5471497 nm   rj=45.471497 nm
+# Mid-channel x=0.1762020509 um. Horizontal band cut y=0.00003789291416 um.
+
+go atlas
+
+mesh space.mult=1.0 width=1.36414491
+
+x.mesh loc=0 spac=0.003789291416
+x.mesh loc=0.02841968562 spac=0.001894645708
+x.mesh loc=0.03789291416 spac=0.000473661427
+x.mesh loc=0.03978755987 spac=0.000473661427
+x.mesh loc=0.1762020509 spac=0.009094299399
+x.mesh loc=0.3126165418 spac=0.000473661427
+x.mesh loc=0.3145111876 spac=0.000473661427
+x.mesh loc=0.3239844161 spac=0.001894645708
+x.mesh loc=0.3524041017 spac=0.003789291416
+
+y.mesh loc=-0.2045471497 spac=0.05
+y.mesh loc=-0.0045471497 spac=0.0007578582833
+y.mesh loc=-0.00227357485 spac=0.0005683937124
+y.mesh loc=0 spac=0.0001894645708
+y.mesh loc=0.00003789291416 spac=0.00007578582833
+y.mesh loc=0.0045471497 spac=0.0007578582833
+y.mesh loc=0.045471497 spac=0.003031433133
+y.mesh loc=0.48 spac=0.06
+y.mesh loc=1 spac=0.1
+
+region number=1 material=Silicon y.min=0 y.max=1
+region number=2 material=SiO2 y.min=-0.2045471497 y.max=0
+
+electrode name=gate x.min=0.03978755987 x.max=0.3126165418 y.min=-0.2045471497 y.max=-0.0045471497
+electrode name=source x.min=0 x.max=0.02841968562 y.min=0 y.max=0
+electrode name=drain x.min=0.3239844161 x.max=0.3524041017 y.min=0 y.max=0
+electrode name=substrate bottom
+
+doping uniform p.type conc=2.111212657e+17 region=1
+doping uniform n.type conc=1e20 x.min=0 x.max=0.03789291416 y.min=0 y.max=0.045471497
+doping uniform n.type conc=1e20 x.min=0.3145111876 x.max=0.3524041017 y.min=0 y.max=0.045471497
+
+material material=Silicon eg300=1.14 permittivity=11.7 affinity=4.17 nc300=2.8e19 nv300=1.04e19
+material material=SiO2 permittivity=3.9
+interface qf=3e10
+contact name=gate workfunction=4.35
+
+models cvt srh fermi temperature=300 print
+method newton trap maxtrap=10 itlimit=40
+
+output e.field ex.field ey.field flowlines e.mobility h.mobility \
+       con.band val.band band.param qfn qfp e.velocity
+
+probe name=n_surf n.conc x=0.1762020509 y=0.00003789291416
+probe name=p_surf p.conc x=0.1762020509 y=0.00003789291416
+probe name=psi_s potential x=0.1762020509 y=0.00003789291416
+probe name=psi_b potential x=0.1762020509 y=0.95
+probe name=oymax max field dir=90 x.min=0.03978755987 x.max=0.3126165418 y.min=-0.00454260255 y.max=-0.0000045471497
+probe name=oymin min field dir=90 x.min=0.03978755987 x.max=0.3126165418 y.min=-0.00454260255 y.max=-0.0000045471497
+probe name=sxmax max field dir=0 x.min=0.03789291416 x.max=0.3145111876 y.min=0 y.max=0.0045471497
+probe name=sxmin min field dir=0 x.min=0.03789291416 x.max=0.3145111876 y.min=0 y.max=0.0045471497
+
+solve init
+save outf=S4_eq.str
+
+extract name="S4_Cox_theory_F"   2.826344485e-15
+extract name="S4_Cmin_theory_F"  4.360526600e-16
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Compare the 1 MHz and quasi-static gate capacitances.
+log outf=S4_hf.log
+solve name=gate vgate=-3.2 vstep=0.025 vfinal=3.3 ac freq=1e6
+log off
+
+extract init infile="S4_hf.log"
+extract name="S4_hf"            curve(v."gate",abs(c."gate""gate")) outfile="S4_hf.dat"
+extract name="S4_hf_Cox_acc_F"  y.val from curve(v."gate",abs(c."gate""gate")) where x.val=-3
+extract name="S4_hf_Cmin_F"     min(abs(c."gate""gate"))
+extract name="S4_hf_Cinv_F"     y.val from curve(v."gate",abs(c."gate""gate")) where x.val=3.3
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+log outf=S4_qs.log
+solve name=gate vgate=-3.2 vstep=0.01 vfinal=3.3 qscv
+log off
+
+extract init infile="S4_qs.log"
+extract name="S4_qs"            curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3) outfile="S4_qs.dat"
+extract name="S4_qs_Cox_acc_F"  y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=-3
+extract name="S4_qs_Cmin_F"     min(curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3))
+extract name="S4_qs_Cinv_F"     y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=3.3
+
+solve init
+solve vdrain=0.05
+save outf=S4_lo_off.str
+
+# Sweep the gate at VD=0.05 V to find the linear threshold.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S4_lo.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S4_lo_on.str
+
+extract init infile="S4_lo.log"
+extract name="S4_lo"     curve(v."gate",abs(i."drain")) outfile="S4_lo.dat"
+extract name="S4_lo_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S4_lo_v1"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S4_lo_v2"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S4_lo_ss"      500.0*($"S4_lo_v2"-$"S4_lo_v1")
+extract name="S4_lo_ioff"    y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S4_lo_gm"      deriv(v."gate",abs(i."drain")) outfile="S4_lo_gm.dat"
+extract name="S4_lo_vt_lex"  xintercept(maxslope(curve(v."gate",abs(i."drain"))))-0.025
+
+solve init
+solve name=drain vstep=0.05 vfinal=3.3
+save outf=S4_hi_off.str
+
+# Repeat at VD=3.3 V to measure the threshold shift and leakage.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S4_hi.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S4_hi_on.str
+
+extract init infile="S4_hi.log"
+extract name="S4_hi"     curve(v."gate",abs(i."drain")) outfile="S4_hi.dat"
+extract name="S4_hi_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S4_hi_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S4_hi_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S4_hi_ss"    500.0*($"S4_hi_v2"-$"S4_hi_v1")
+extract name="S4_hi_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S4_hi_gm"    deriv(v."gate",abs(i."drain")) outfile="S4_hi_gm.dat"
+
+extract name="S4_hi_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=3.3
+extract name="S4_hi_ratio"      $"S4_hi_ion"/$"S4_hi_ioff"
+extract name="S4_hi_dibl_mV_V"  1000.0*abs($"S4_lo_vt"-$"S4_hi_vt")/3.25
+
+extract name="S4_hi_power_W"     $"S4_hi_ion"*3.3
+extract name="S4_hi_Pd_W_um2"    $"S4_hi_power_W"/0.372178267
+extract name="S4_hi_headroom_V"  3.3-2.0*abs($"S4_hi_vt")
+
+# Peak oxide field over the gate sweep
+extract name="S4_hi_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=3.3))
+extract name="S4_hi_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=3.3))
+extract name="S4_hi_Eox_MVcm"   0.5e-6*($"S4_hi_oymax_Vcm"+$"S4_hi_oymin_Vcm"+abs($"S4_hi_oymax_Vcm"-$"S4_hi_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="S4_hi_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=3.3))
+extract name="S4_hi_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=3.3))
+extract name="S4_hi_Ex_MVcm"    0.5e-6*($"S4_hi_sxmax_Vcm"+$"S4_hi_sxmin_Vcm"+abs($"S4_hi_sxmax_Vcm"-$"S4_hi_sxmin_Vcm"))
+extract name="S4_hi_E_margin"   5.0-$"S4_hi_Eox_MVcm"
+
+# Use the low-drain threshold plus 0.2, 0.4, 0.6 and 0.8 V.
+
+# Gate overdrive of 0.2 V
+extract name="S4_d1_vg"  $"S4_lo_vt"+0.2
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S4_d1_vg"
+solve vgate=$"S4_d1_vg"
+
+log outf=S4_d1.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S4_d1.log"
+extract name="S4_d1"     curve(v."drain",abs(i."drain")) outfile="S4_d1.dat"
+extract name="S4_d1_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S4_d1_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S4_d1_gds"        ($"S4_d1_ib"-$"S4_d1_ia")/0.33
+extract name="S4_d1_I0"         $"S4_d1_ib"-3.3*$"S4_d1_gds"
+extract name="S4_d1_lambda"     $"S4_d1_gds"/$"S4_d1_I0"
+extract name="S4_d1_VA"         $"S4_d1_I0"/$"S4_d1_gds"
+extract name="S4_d1_ro"         1.0/$"S4_d1_gds"
+extract name="S4_d1_ro_approx"  1.0/($"S4_d1_lambda"*$"S4_d1_ib")
+
+# Gate overdrive of 0.4 V
+extract name="S4_d2_vg"  $"S4_lo_vt"+0.4
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S4_d2_vg"
+solve vgate=$"S4_d2_vg"
+
+log outf=S4_d2.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S4_d2.log"
+extract name="S4_d2"     curve(v."drain",abs(i."drain")) outfile="S4_d2.dat"
+extract name="S4_d2_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S4_d2_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S4_d2_gds"        ($"S4_d2_ib"-$"S4_d2_ia")/0.33
+extract name="S4_d2_I0"         $"S4_d2_ib"-3.3*$"S4_d2_gds"
+extract name="S4_d2_lambda"     $"S4_d2_gds"/$"S4_d2_I0"
+extract name="S4_d2_VA"         $"S4_d2_I0"/$"S4_d2_gds"
+extract name="S4_d2_ro"         1.0/$"S4_d2_gds"
+extract name="S4_d2_ro_approx"  1.0/($"S4_d2_lambda"*$"S4_d2_ib")
+
+# Gate overdrive of 0.6 V
+extract name="S4_d3_vg"  $"S4_lo_vt"+0.6
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S4_d3_vg"
+solve vgate=$"S4_d3_vg"
+
+log outf=S4_d3.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S4_d3.log"
+extract name="S4_d3"     curve(v."drain",abs(i."drain")) outfile="S4_d3.dat"
+extract name="S4_d3_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S4_d3_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S4_d3_gds"        ($"S4_d3_ib"-$"S4_d3_ia")/0.33
+extract name="S4_d3_I0"         $"S4_d3_ib"-3.3*$"S4_d3_gds"
+extract name="S4_d3_lambda"     $"S4_d3_gds"/$"S4_d3_I0"
+extract name="S4_d3_VA"         $"S4_d3_I0"/$"S4_d3_gds"
+extract name="S4_d3_ro"         1.0/$"S4_d3_gds"
+extract name="S4_d3_ro_approx"  1.0/($"S4_d3_lambda"*$"S4_d3_ib")
+
+# Gate overdrive of 0.8 V
+extract name="S4_d4_vg"  $"S4_lo_vt"+0.8
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S4_d4_vg"
+solve vgate=$"S4_d4_vg"
+
+log outf=S4_d4.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S4_d4.log"
+extract name="S4_d4"     curve(v."drain",abs(i."drain")) outfile="S4_d4.dat"
+extract name="S4_d4_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S4_d4_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S4_d4_gds"        ($"S4_d4_ib"-$"S4_d4_ia")/0.33
+extract name="S4_d4_I0"         $"S4_d4_ib"-3.3*$"S4_d4_gds"
+extract name="S4_d4_lambda"     $"S4_d4_gds"/$"S4_d4_I0"
+extract name="S4_d4_VA"         $"S4_d4_I0"/$"S4_d4_gds"
+extract name="S4_d4_ro"         1.0/$"S4_d4_gds"
+extract name="S4_d4_ro_approx"  1.0/($"S4_d4_lambda"*$"S4_d4_ib")
+
+solve init
+solve name=gate vstep=0.025 vfinal=3.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=S4_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S4_rail.log"
+extract name="S4_rail"     curve(v."drain",abs(i."drain")) outfile="S4_rail.dat"
+extract name="S4_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S4_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S4_rail_gds"        ($"S4_rail_ib"-$"S4_rail_ia")/0.33
+extract name="S4_rail_I0"         $"S4_rail_ib"-3.3*$"S4_rail_gds"
+extract name="S4_rail_lambda"     $"S4_rail_gds"/$"S4_rail_I0"
+extract name="S4_rail_VA"         $"S4_rail_I0"/$"S4_rail_gds"
+extract name="S4_rail_ro"         1.0/$"S4_rail_gds"
+extract name="S4_rail_ro_approx"  1.0/($"S4_rail_lambda"*$"S4_rail_ib")
+
+# ------------------------------------------------------------------
+# S5   L=0.18 um   W=0.9 um   tox=3 nm   rj=30 nm
+# Mid-channel x=0.11625 um. Horizontal band cut y=0.000025 um.
+
+go atlas
+
+mesh space.mult=1.0 width=0.9
+
+x.mesh loc=0 spac=0.0025
+x.mesh loc=0.01875 spac=0.00125
+x.mesh loc=0.025 spac=0.0003125
+x.mesh loc=0.02625 spac=0.0003125
+x.mesh loc=0.11625 spac=0.006
+x.mesh loc=0.20625 spac=0.0003125
+x.mesh loc=0.2075 spac=0.0003125
+x.mesh loc=0.21375 spac=0.00125
+x.mesh loc=0.2325 spac=0.0025
+
+y.mesh loc=-0.203 spac=0.05
+y.mesh loc=-0.003 spac=0.0005
+y.mesh loc=-0.0015 spac=0.000375
+y.mesh loc=0 spac=0.000125
+y.mesh loc=0.000025 spac=0.00005
+y.mesh loc=0.003 spac=0.0005
+y.mesh loc=0.03 spac=0.002
+y.mesh loc=0.48 spac=0.06
+y.mesh loc=1 spac=0.1
+
+region number=1 material=Silicon y.min=0 y.max=1
+region number=2 material=SiO2 y.min=-0.203 y.max=0
+
+electrode name=gate x.min=0.02625 x.max=0.20625 y.min=-0.203 y.max=-0.003
+electrode name=source x.min=0 x.max=0.01875 y.min=0 y.max=0
+electrode name=drain x.min=0.21375 x.max=0.2325 y.min=0 y.max=0
+electrode name=substrate bottom
+
+doping uniform p.type conc=3.200000000e+17 region=1
+doping uniform n.type conc=1e20 x.min=0 x.max=0.025 y.min=0 y.max=0.03
+doping uniform n.type conc=1e20 x.min=0.2075 x.max=0.2325 y.min=0 y.max=0.03
+
+material material=Silicon eg300=1.14 permittivity=11.7 affinity=4.17 nc300=2.8e19 nv300=1.04e19
+material material=SiO2 permittivity=3.9
+interface qf=3e10
+contact name=gate workfunction=4.35
+
+models cvt srh fermi temperature=300 print
+method newton trap maxtrap=10 itlimit=40
+
+output e.field ex.field ey.field flowlines e.mobility h.mobility \
+       con.band val.band band.param qfn qfp e.velocity
+
+probe name=n_surf n.conc x=0.11625 y=0.000025
+probe name=p_surf p.conc x=0.11625 y=0.000025
+probe name=psi_s potential x=0.11625 y=0.000025
+probe name=psi_b potential x=0.11625 y=0.95
+probe name=oymax max field dir=90 x.min=0.02625 x.max=0.20625 y.min=-0.002997 y.max=-0.000003
+probe name=oymin min field dir=90 x.min=0.02625 x.max=0.20625 y.min=-0.002997 y.max=-0.000003
+probe name=sxmax max field dir=0 x.min=0.025 x.max=0.2075 y.min=0 y.max=0.003
+probe name=sxmin min field dir=0 x.min=0.025 x.max=0.2075 y.min=0 y.max=0.003
+
+solve init
+save outf=S5_eq.str
+
+# Compare the low and high drain off-state structures along the horizontal cut above.
+
+extract name="S5_Cox_theory_F"   1.864691953e-15
+extract name="S5_Cmin_theory_F"  2.382160957e-16
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+# Compare the 1 MHz and quasi-static gate capacitances.
+log outf=S5_hf.log
+solve name=gate vgate=-3.2 vstep=0.025 vfinal=3.3 ac freq=1e6
+log off
+
+extract init infile="S5_hf.log"
+extract name="S5_hf"            curve(v."gate",abs(c."gate""gate")) outfile="S5_hf.dat"
+extract name="S5_hf_Cox_acc_F"  y.val from curve(v."gate",abs(c."gate""gate")) where x.val=-3
+extract name="S5_hf_Cmin_F"     min(abs(c."gate""gate"))
+extract name="S5_hf_Cinv_F"     y.val from curve(v."gate",abs(c."gate""gate")) where x.val=3.3
+
+solve init
+solve name=gate vstep=-0.1 vfinal=-3.2
+
+log outf=S5_qs.log
+solve name=gate vgate=-3.2 vstep=0.01 vfinal=3.3 qscv
+log off
+
+extract init infile="S5_qs.log"
+extract name="S5_qs"            curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3) outfile="S5_qs.dat"
+extract name="S5_qs_Cox_acc_F"  y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=-3
+extract name="S5_qs_Cmin_F"     min(curve(v."gate",elect."Total QuasiStatic C-V",x.min=-3.1 x.max=3.3))
+extract name="S5_qs_Cinv_F"     y.val from curve(v."gate",elect."Total QuasiStatic C-V") where x.val=3.3
+
+solve init
+solve vdrain=0.05
+save outf=S5_lo_off.str
+
+# Sweep the gate at VD=0.05 V to find the linear threshold.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S5_lo.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S5_lo_on.str
+
+extract init infile="S5_lo.log"
+extract name="S5_lo"     curve(v."gate",abs(i."drain")) outfile="S5_lo.dat"
+extract name="S5_lo_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+# Strong inversion mobility uses Cox per area times W/L times 0.05 V.
+extract name="S5_lo_start"  $"S5_lo_vt"+0.25
+extract name="S5_lo_mu"     curve(v."gate",abs(i."drain")/(2.877611039e-7*(v."gate"-$"S5_lo_vt"-0.025)),x.min=$"S5_lo_start" x.max=3.3) outfile="S5_lo_mu.dat"
+
+extract name="S5_lo_v1"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S5_lo_v2"      x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S5_lo_ss"      500.0*($"S5_lo_v2"-$"S5_lo_v1")
+extract name="S5_lo_ioff"    y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S5_lo_gm"      deriv(v."gate",abs(i."drain")) outfile="S5_lo_gm.dat"
+extract name="S5_lo_vt_lex"  xintercept(maxslope(curve(v."gate",abs(i."drain"))))-0.025
+
+solve init
+solve name=drain vstep=0.05 vfinal=3.3
+save outf=S5_hi_off.str
+
+# Repeat at VD=3.3 V to measure the threshold shift and leakage.
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=S5_hi.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=3.3
+log off
+save outf=S5_hi_on.str
+
+extract init infile="S5_hi.log"
+extract name="S5_hi"     curve(v."gate",abs(i."drain")) outfile="S5_hi.dat"
+extract name="S5_hi_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="S5_hi_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="S5_hi_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="S5_hi_ss"    500.0*($"S5_hi_v2"-$"S5_hi_v1")
+extract name="S5_hi_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="S5_hi_gm"    deriv(v."gate",abs(i."drain")) outfile="S5_hi_gm.dat"
+
+extract name="S5_hi_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=3.3
+extract name="S5_hi_ratio"      $"S5_hi_ion"/$"S5_hi_ioff"
+extract name="S5_hi_dibl_mV_V"  1000.0*abs($"S5_lo_vt"-$"S5_hi_vt")/3.25
+
+extract name="S5_hi_power_W"     $"S5_hi_ion"*3.3
+extract name="S5_hi_Pd_W_um2"    $"S5_hi_power_W"/0.162
+extract name="S5_hi_headroom_V"  3.3-2.0*abs($"S5_hi_vt")
+
+# Peak oxide field over the gate sweep
+extract name="S5_hi_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=3.3))
+extract name="S5_hi_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=3.3))
+extract name="S5_hi_Eox_MVcm"   0.5e-6*($"S5_hi_oymax_Vcm"+$"S5_hi_oymin_Vcm"+abs($"S5_hi_oymax_Vcm"-$"S5_hi_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="S5_hi_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=3.3))
+extract name="S5_hi_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=3.3))
+extract name="S5_hi_Ex_MVcm"    0.5e-6*($"S5_hi_sxmax_Vcm"+$"S5_hi_sxmin_Vcm"+abs($"S5_hi_sxmax_Vcm"-$"S5_hi_sxmin_Vcm"))
+extract name="S5_hi_E_margin"   5.0-$"S5_hi_Eox_MVcm"
+
+# Compare saturated ID vs overdrive with quadratic and linear scaling.
+
+# Use the low-drain threshold plus 0.2, 0.4, 0.6 and 0.8 V.
+
+# Gate overdrive of 0.2 V
+extract name="S5_d1_vg"  $"S5_lo_vt"+0.2
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S5_d1_vg"
+solve vgate=$"S5_d1_vg"
+
+log outf=S5_d1.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S5_d1.log"
+extract name="S5_d1"     curve(v."drain",abs(i."drain")) outfile="S5_d1.dat"
+extract name="S5_d1_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S5_d1_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S5_d1_gds"        ($"S5_d1_ib"-$"S5_d1_ia")/0.33
+extract name="S5_d1_I0"         $"S5_d1_ib"-3.3*$"S5_d1_gds"
+extract name="S5_d1_lambda"     $"S5_d1_gds"/$"S5_d1_I0"
+extract name="S5_d1_VA"         $"S5_d1_I0"/$"S5_d1_gds"
+extract name="S5_d1_ro"         1.0/$"S5_d1_gds"
+extract name="S5_d1_ro_approx"  1.0/($"S5_d1_lambda"*$"S5_d1_ib")
+
+# Gate overdrive of 0.4 V
+extract name="S5_d2_vg"  $"S5_lo_vt"+0.4
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S5_d2_vg"
+solve vgate=$"S5_d2_vg"
+
+log outf=S5_d2.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S5_d2.log"
+extract name="S5_d2"     curve(v."drain",abs(i."drain")) outfile="S5_d2.dat"
+extract name="S5_d2_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S5_d2_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S5_d2_gds"        ($"S5_d2_ib"-$"S5_d2_ia")/0.33
+extract name="S5_d2_I0"         $"S5_d2_ib"-3.3*$"S5_d2_gds"
+extract name="S5_d2_lambda"     $"S5_d2_gds"/$"S5_d2_I0"
+extract name="S5_d2_VA"         $"S5_d2_I0"/$"S5_d2_gds"
+extract name="S5_d2_ro"         1.0/$"S5_d2_gds"
+extract name="S5_d2_ro_approx"  1.0/($"S5_d2_lambda"*$"S5_d2_ib")
+
+# Gate overdrive of 0.6 V
+extract name="S5_d3_vg"  $"S5_lo_vt"+0.6
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S5_d3_vg"
+solve vgate=$"S5_d3_vg"
+
+log outf=S5_d3.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S5_d3.log"
+extract name="S5_d3"     curve(v."drain",abs(i."drain")) outfile="S5_d3.dat"
+extract name="S5_d3_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S5_d3_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S5_d3_gds"        ($"S5_d3_ib"-$"S5_d3_ia")/0.33
+extract name="S5_d3_I0"         $"S5_d3_ib"-3.3*$"S5_d3_gds"
+extract name="S5_d3_lambda"     $"S5_d3_gds"/$"S5_d3_I0"
+extract name="S5_d3_VA"         $"S5_d3_I0"/$"S5_d3_gds"
+extract name="S5_d3_ro"         1.0/$"S5_d3_gds"
+extract name="S5_d3_ro_approx"  1.0/($"S5_d3_lambda"*$"S5_d3_ib")
+
+# Gate overdrive of 0.8 V
+extract name="S5_d4_vg"  $"S5_lo_vt"+0.8
+
+solve init
+solve name=gate vstep=0.025 vfinal=$"S5_d4_vg"
+solve vgate=$"S5_d4_vg"
+
+log outf=S5_d4.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S5_d4.log"
+extract name="S5_d4"     curve(v."drain",abs(i."drain")) outfile="S5_d4.dat"
+extract name="S5_d4_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S5_d4_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S5_d4_gds"        ($"S5_d4_ib"-$"S5_d4_ia")/0.33
+extract name="S5_d4_I0"         $"S5_d4_ib"-3.3*$"S5_d4_gds"
+extract name="S5_d4_lambda"     $"S5_d4_gds"/$"S5_d4_I0"
+extract name="S5_d4_VA"         $"S5_d4_I0"/$"S5_d4_gds"
+extract name="S5_d4_ro"         1.0/$"S5_d4_gds"
+extract name="S5_d4_ro_approx"  1.0/($"S5_d4_lambda"*$"S5_d4_ib")
+
+# For twice the overdrive, an exponent near 1 means linear and 2 means quadratic.
+extract name="S5_alpha"  log10($"S5_d4_ib"/$"S5_d2_ib")/log10(2.0)
+
+solve init
+solve name=gate vstep=0.025 vfinal=3.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=S5_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.033 vfinal=3.3
+log off
+
+extract init infile="S5_rail.log"
+extract name="S5_rail"     curve(v."drain",abs(i."drain")) outfile="S5_rail.dat"
+extract name="S5_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.97
+extract name="S5_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=3.3
+
+extract name="S5_rail_gds"        ($"S5_rail_ib"-$"S5_rail_ia")/0.33
+extract name="S5_rail_I0"         $"S5_rail_ib"-3.3*$"S5_rail_gds"
+extract name="S5_rail_lambda"     $"S5_rail_gds"/$"S5_rail_I0"
+extract name="S5_rail_VA"         $"S5_rail_I0"/$"S5_rail_gds"
+extract name="S5_rail_ro"         1.0/$"S5_rail_gds"
+extract name="S5_rail_ro_approx"  1.0/($"S5_rail_lambda"*$"S5_rail_ib")
+
+# ==================================================================
+# STAGE 3    Lower the supply voltage on the 180 nm device
+# ==================================================================
+
+# Ideal constant-field scaling gives 3.3/8 = 0.4125 V, below this sweep.
+# Reject a point if headroom_V <= 0 or E_margin < 0. Compare leakage, DIBL and drive for the rest.
+# Five decrements of 0.50 V end at 0.80 V. The 50 mV curve is always S5_lo.
+# The headroom must be positive, and the field margin must be nonnegative.
+
+# ------------------------------------------------------------------
+# U1   VD=2.8 V, VSB=0 V.
+
+solve init
+solve name=drain vstep=0.05 vfinal=2.8
+save outf=U1_off.str
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=U1.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=2.8
+log off
+save outf=U1_on.str
+
+extract init infile="U1.log"
+extract name="U1"     curve(v."gate",abs(i."drain")) outfile="U1.dat"
+extract name="U1_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="U1_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="U1_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="U1_ss"    500.0*($"U1_v2"-$"U1_v1")
+extract name="U1_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="U1_gm"    deriv(v."gate",abs(i."drain")) outfile="U1_gm.dat"
+
+extract name="U1_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=2.8
+extract name="U1_ratio"      $"U1_ion"/$"U1_ioff"
+extract name="U1_dibl_mV_V"  1000.0*abs($"S5_lo_vt"-$"U1_vt")/2.75
+
+extract name="U1_power_W"     $"U1_ion"*2.8
+extract name="U1_Pd_W_um2"    $"U1_power_W"/0.162
+extract name="U1_headroom_V"  2.8-2.0*abs($"U1_vt")
+
+# Peak oxide field over the gate sweep
+extract name="U1_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=2.8))
+extract name="U1_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=2.8))
+extract name="U1_Eox_MVcm"   0.5e-6*($"U1_oymax_Vcm"+$"U1_oymin_Vcm"+abs($"U1_oymax_Vcm"-$"U1_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="U1_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=2.8))
+extract name="U1_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=2.8))
+extract name="U1_Ex_MVcm"    0.5e-6*($"U1_sxmax_Vcm"+$"U1_sxmin_Vcm"+abs($"U1_sxmax_Vcm"-$"U1_sxmin_Vcm"))
+extract name="U1_E_margin"   5.0-$"U1_Eox_MVcm"
+
+solve init
+solve name=gate vstep=0.025 vfinal=2.8
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=U1_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.028 vfinal=2.8
+log off
+
+extract init infile="U1_rail.log"
+extract name="U1_rail"     curve(v."drain",abs(i."drain")) outfile="U1_rail.dat"
+extract name="U1_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.52
+extract name="U1_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.8
+
+extract name="U1_rail_gds"        ($"U1_rail_ib"-$"U1_rail_ia")/0.28
+extract name="U1_rail_I0"         $"U1_rail_ib"-2.8*$"U1_rail_gds"
+extract name="U1_rail_lambda"     $"U1_rail_gds"/$"U1_rail_I0"
+extract name="U1_rail_VA"         $"U1_rail_I0"/$"U1_rail_gds"
+extract name="U1_rail_ro"         1.0/$"U1_rail_gds"
+extract name="U1_rail_ro_approx"  1.0/($"U1_rail_lambda"*$"U1_rail_ib")
+
+# ------------------------------------------------------------------
+# U2   VD=2.3 V, VSB=0 V.
+
+solve init
+solve name=drain vstep=0.05 vfinal=2.3
+save outf=U2_off.str
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=U2.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=2.3
+log off
+save outf=U2_on.str
+
+extract init infile="U2.log"
+extract name="U2"     curve(v."gate",abs(i."drain")) outfile="U2.dat"
+extract name="U2_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="U2_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="U2_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="U2_ss"    500.0*($"U2_v2"-$"U2_v1")
+extract name="U2_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="U2_gm"    deriv(v."gate",abs(i."drain")) outfile="U2_gm.dat"
+
+extract name="U2_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=2.3
+extract name="U2_ratio"      $"U2_ion"/$"U2_ioff"
+extract name="U2_dibl_mV_V"  1000.0*abs($"S5_lo_vt"-$"U2_vt")/2.25
+
+extract name="U2_power_W"     $"U2_ion"*2.3
+extract name="U2_Pd_W_um2"    $"U2_power_W"/0.162
+extract name="U2_headroom_V"  2.3-2.0*abs($"U2_vt")
+
+# Peak oxide field over the gate sweep
+extract name="U2_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=2.3))
+extract name="U2_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=2.3))
+extract name="U2_Eox_MVcm"   0.5e-6*($"U2_oymax_Vcm"+$"U2_oymin_Vcm"+abs($"U2_oymax_Vcm"-$"U2_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="U2_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=2.3))
+extract name="U2_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=2.3))
+extract name="U2_Ex_MVcm"    0.5e-6*($"U2_sxmax_Vcm"+$"U2_sxmin_Vcm"+abs($"U2_sxmax_Vcm"-$"U2_sxmin_Vcm"))
+extract name="U2_E_margin"   5.0-$"U2_Eox_MVcm"
+
+solve init
+solve name=gate vstep=0.025 vfinal=2.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=U2_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.023 vfinal=2.3
+log off
+
+extract init infile="U2_rail.log"
+extract name="U2_rail"     curve(v."drain",abs(i."drain")) outfile="U2_rail.dat"
+extract name="U2_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.07
+extract name="U2_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=2.3
+
+extract name="U2_rail_gds"        ($"U2_rail_ib"-$"U2_rail_ia")/0.23
+extract name="U2_rail_I0"         $"U2_rail_ib"-2.3*$"U2_rail_gds"
+extract name="U2_rail_lambda"     $"U2_rail_gds"/$"U2_rail_I0"
+extract name="U2_rail_VA"         $"U2_rail_I0"/$"U2_rail_gds"
+extract name="U2_rail_ro"         1.0/$"U2_rail_gds"
+extract name="U2_rail_ro_approx"  1.0/($"U2_rail_lambda"*$"U2_rail_ib")
+
+# ------------------------------------------------------------------
+# U3   VD=1.8 V, VSB=0 V.
+
+solve init
+solve name=drain vstep=0.05 vfinal=1.8
+save outf=U3_off.str
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=U3.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=1.8
+log off
+save outf=U3_on.str
+
+extract init infile="U3.log"
+extract name="U3"     curve(v."gate",abs(i."drain")) outfile="U3.dat"
+extract name="U3_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="U3_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="U3_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="U3_ss"    500.0*($"U3_v2"-$"U3_v1")
+extract name="U3_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="U3_gm"    deriv(v."gate",abs(i."drain")) outfile="U3_gm.dat"
+
+extract name="U3_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=1.8
+extract name="U3_ratio"      $"U3_ion"/$"U3_ioff"
+extract name="U3_dibl_mV_V"  1000.0*abs($"S5_lo_vt"-$"U3_vt")/1.75
+
+extract name="U3_power_W"     $"U3_ion"*1.8
+extract name="U3_Pd_W_um2"    $"U3_power_W"/0.162
+extract name="U3_headroom_V"  1.8-2.0*abs($"U3_vt")
+
+# Peak oxide field over the gate sweep
+extract name="U3_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=1.8))
+extract name="U3_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=1.8))
+extract name="U3_Eox_MVcm"   0.5e-6*($"U3_oymax_Vcm"+$"U3_oymin_Vcm"+abs($"U3_oymax_Vcm"-$"U3_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="U3_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=1.8))
+extract name="U3_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=1.8))
+extract name="U3_Ex_MVcm"    0.5e-6*($"U3_sxmax_Vcm"+$"U3_sxmin_Vcm"+abs($"U3_sxmax_Vcm"-$"U3_sxmin_Vcm"))
+extract name="U3_E_margin"   5.0-$"U3_Eox_MVcm"
+
+solve init
+solve name=gate vstep=0.025 vfinal=1.8
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=U3_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.018 vfinal=1.8
+log off
+
+extract init infile="U3_rail.log"
+extract name="U3_rail"     curve(v."drain",abs(i."drain")) outfile="U3_rail.dat"
+extract name="U3_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=1.62
+extract name="U3_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=1.8
+
+extract name="U3_rail_gds"        ($"U3_rail_ib"-$"U3_rail_ia")/0.18
+extract name="U3_rail_I0"         $"U3_rail_ib"-1.8*$"U3_rail_gds"
+extract name="U3_rail_lambda"     $"U3_rail_gds"/$"U3_rail_I0"
+extract name="U3_rail_VA"         $"U3_rail_I0"/$"U3_rail_gds"
+extract name="U3_rail_ro"         1.0/$"U3_rail_gds"
+extract name="U3_rail_ro_approx"  1.0/($"U3_rail_lambda"*$"U3_rail_ib")
+
+# ------------------------------------------------------------------
+# U4   VD=1.3 V, VSB=0 V.
+
+solve init
+solve name=drain vstep=0.05 vfinal=1.3
+save outf=U4_off.str
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=U4.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=1.3
+log off
+save outf=U4_on.str
+
+extract init infile="U4.log"
+extract name="U4"     curve(v."gate",abs(i."drain")) outfile="U4.dat"
+extract name="U4_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="U4_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="U4_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="U4_ss"    500.0*($"U4_v2"-$"U4_v1")
+extract name="U4_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="U4_gm"    deriv(v."gate",abs(i."drain")) outfile="U4_gm.dat"
+
+extract name="U4_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=1.3
+extract name="U4_ratio"      $"U4_ion"/$"U4_ioff"
+extract name="U4_dibl_mV_V"  1000.0*abs($"S5_lo_vt"-$"U4_vt")/1.25
+
+extract name="U4_power_W"     $"U4_ion"*1.3
+extract name="U4_Pd_W_um2"    $"U4_power_W"/0.162
+extract name="U4_headroom_V"  1.3-2.0*abs($"U4_vt")
+
+# Peak oxide field over the gate sweep
+extract name="U4_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=1.3))
+extract name="U4_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=1.3))
+extract name="U4_Eox_MVcm"   0.5e-6*($"U4_oymax_Vcm"+$"U4_oymin_Vcm"+abs($"U4_oymax_Vcm"-$"U4_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="U4_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=1.3))
+extract name="U4_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=1.3))
+extract name="U4_Ex_MVcm"    0.5e-6*($"U4_sxmax_Vcm"+$"U4_sxmin_Vcm"+abs($"U4_sxmax_Vcm"-$"U4_sxmin_Vcm"))
+extract name="U4_E_margin"   5.0-$"U4_Eox_MVcm"
+
+solve init
+solve name=gate vstep=0.025 vfinal=1.3
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=U4_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.013 vfinal=1.3
+log off
+
+extract init infile="U4_rail.log"
+extract name="U4_rail"     curve(v."drain",abs(i."drain")) outfile="U4_rail.dat"
+extract name="U4_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=1.17
+extract name="U4_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=1.3
+
+extract name="U4_rail_gds"        ($"U4_rail_ib"-$"U4_rail_ia")/0.13
+extract name="U4_rail_I0"         $"U4_rail_ib"-1.3*$"U4_rail_gds"
+extract name="U4_rail_lambda"     $"U4_rail_gds"/$"U4_rail_I0"
+extract name="U4_rail_VA"         $"U4_rail_I0"/$"U4_rail_gds"
+extract name="U4_rail_ro"         1.0/$"U4_rail_gds"
+extract name="U4_rail_ro_approx"  1.0/($"U4_rail_lambda"*$"U4_rail_ib")
+
+# ------------------------------------------------------------------
+# U5   VD=0.8 V, VSB=0 V.
+
+solve init
+solve name=drain vstep=0.05 vfinal=0.8
+save outf=U5_off.str
+solve name=gate vstep=-0.1 vfinal=-1.2
+
+log outf=U5.log
+solve vgate=-1.2
+solve name=gate vstep=0.01 vfinal=0
+solve name=gate vstep=0.01 vfinal=0.8
+log off
+save outf=U5_on.str
+
+extract init infile="U5.log"
+extract name="U5"     curve(v."gate",abs(i."drain")) outfile="U5.dat"
+extract name="U5_vt"  x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-6.301029996
+
+extract name="U5_v1"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-10.301029996
+extract name="U5_v2"    x.val from curve(v."gate",log10(abs(i."drain")+1e-30)) where y.val=-8.301029996
+extract name="U5_ss"    500.0*($"U5_v2"-$"U5_v1")
+extract name="U5_ioff"  y.val from curve(v."gate",abs(i."drain")) where x.val=0
+extract name="U5_gm"    deriv(v."gate",abs(i."drain")) outfile="U5_gm.dat"
+
+extract name="U5_ion"        y.val from curve(v."gate",abs(i."drain")) where x.val=0.8
+extract name="U5_ratio"      $"U5_ion"/$"U5_ioff"
+extract name="U5_dibl_mV_V"  1000.0*abs($"S5_lo_vt"-$"U5_vt")/0.75
+
+extract name="U5_power_W"     $"U5_ion"*0.8
+extract name="U5_Pd_W_um2"    $"U5_power_W"/0.162
+extract name="U5_headroom_V"  0.8-2.0*abs($"U5_vt")
+
+# Peak oxide field over the gate sweep
+extract name="U5_oymax_Vcm"  max(curve(v."gate",abs(probe."oymax"),x.min=0 x.max=0.8))
+extract name="U5_oymin_Vcm"  max(curve(v."gate",abs(probe."oymin"),x.min=0 x.max=0.8))
+extract name="U5_Eox_MVcm"   0.5e-6*($"U5_oymax_Vcm"+$"U5_oymin_Vcm"+abs($"U5_oymax_Vcm"-$"U5_oymin_Vcm"))
+
+# Peak lateral field in silicon
+extract name="U5_sxmax_Vcm"  max(curve(v."gate",abs(probe."sxmax"),x.min=0 x.max=0.8))
+extract name="U5_sxmin_Vcm"  max(curve(v."gate",abs(probe."sxmin"),x.min=0 x.max=0.8))
+extract name="U5_Ex_MVcm"    0.5e-6*($"U5_sxmax_Vcm"+$"U5_sxmin_Vcm"+abs($"U5_sxmax_Vcm"-$"U5_sxmin_Vcm"))
+extract name="U5_E_margin"   5.0-$"U5_Eox_MVcm"
+
+solve init
+solve name=gate vstep=0.025 vfinal=0.8
+
+# Hold the gate at the supply voltage to measure output resistance.
+log outf=U5_rail.log
+solve vdrain=0.0
+solve name=drain vstep=0.008 vfinal=0.8
+log off
+
+extract init infile="U5_rail.log"
+extract name="U5_rail"     curve(v."drain",abs(i."drain")) outfile="U5_rail.dat"
+extract name="U5_rail_ia"  y.val from curve(v."drain",abs(i."drain")) where x.val=0.72
+extract name="U5_rail_ib"  y.val from curve(v."drain",abs(i."drain")) where x.val=0.8
+
+extract name="U5_rail_gds"        ($"U5_rail_ib"-$"U5_rail_ia")/0.08
+extract name="U5_rail_I0"         $"U5_rail_ib"-0.8*$"U5_rail_gds"
+extract name="U5_rail_lambda"     $"U5_rail_gds"/$"U5_rail_I0"
+extract name="U5_rail_VA"         $"U5_rail_I0"/$"U5_rail_gds"
+extract name="U5_rail_ro"         1.0/$"U5_rail_gds"
+extract name="U5_rail_ro_approx"  1.0/($"U5_rail_lambda"*$"U5_rail_ib")
+
+quit
+
